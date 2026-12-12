@@ -1,0 +1,46 @@
+ive.google.com/thumbnail?id=' + fid + '&sz=w800',
+    mime: mime,
+    size: bytes.length
+  };
+}
+
+/* ─────────────────────────── helpers ─────────────────────────── */
+function sheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty('DB_ID');
+  if (!id) throw new Error('setup()을 먼저 실행하세요');
+  const sh = SpreadsheetApp.openById(id).getSheetByName('messages');
+  if (!sh) throw new Error('messages 시트가 없습니다. setup() 실행 필요');
+  return sh;
+}
+
+function att_() {
+  const id = PropertiesService.getScriptProperties().getProperty('ATT_ID');
+  if (!id) throw new Error('setup()을 먼저 실행하세요');
+  return DriveApp.getFolderById(id);
+}
+
+function roomList_() {
+  return ['전체방', '보고방'];
+}
+
+function out_(obj) {
+  return ContentService
+    .createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function now_() {
+  return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+}
+
+function log_(s) {
+  Logger.log(s);
+  try { console.log(s); } catch (e) {}
+}
+
+/* 관리용: 속성 확인 */
+function showProps() {
+  const p = PropertiesService.getScriptProperties().getProperties();
+  log_(JSON.stringify(p));
+  return p;
+}

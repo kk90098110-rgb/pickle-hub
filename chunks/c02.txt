@@ -1,0 +1,89 @@
+ text   = String(body.text == null ? '' : body.text).slice(0, 8000);
+
+  // 파일 목록 (files 배열 또는 단일 필드 모두 지원)
+  const files = [];
+  if (Array.isArray(body.files)) {
+    body.files.forEach(function (f) { if (f && f.data) files.push(f); });
+  } else if (body.fileDataBase64) {
+    files.push({ name: body.fileName, mime: body.mimeType, data: body.fileDataBase64 });
+  }
+
+  if (!text && !files.length) return { ok: false, error: 'empty' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const sh = sheet_();
+    const last = sh.getLastRow();
+    const prevId = last >= 2 ? Number(sh.getRange(last, 1).getValue()) || 0 : 0;
+    const ts = new Date();
+
+    if (!files.length) {
+      const id = prevId + 1;
+      sh.appendRow([id, ts, room, sender, role, text, '', '', '', '', '']);
+      SpreadsheetApp.flush();
+      return { ok: true, message: toMsg_([id, ts, room, sender, role, text, '', '', '', '', '']) };
+    }
+
+    // 파일이 있으면 한 행에 파일 정보를 담아 기록 (여러 개는 첫 파일 기준 + 목록 링크)
+    const saved = [];
+    files.slice(0, 3).forEach(function (f) { saved.push(saveFile_(f)); });
+
+    const rows = [];
+    const baseId = prevId;
+    let n = 0;
+    saved.forEach(function (f, idx) {
+      n++;
+      rows.push([baseId + n, ts, room, sender, role, idx === 0 ? text : '',
+                 f.name, f.url, f.thumb, f.mime, f.size]);
+    });
+    if (!rows.length) {
+      n = 1;
+      rows.push([baseId + 1, ts, room, sender, role, text, '', '', '', '', '']);
+    }
+    sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
+    SpreadsheetApp.flush();
+    return { ok: true, messages: rows.map(toMsg_), lastId: baseId + n };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function remove_(body) {
+  const id = Number(body.id || 0);
+  if (!id) return { ok: false, error: 'no_id' };
+  const sh = sheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return { ok: false, error: 'empty' };
+  const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (Number(ids[i][0]) === id) {
+      sh.deleteRow(i + 2);
+      return { ok: true, deleted: id };
+    }
+  }
+  return { ok: false, error: 'not_found' };
+}
+
+/* ─────────────────────────── 파일 저장 ─────────────────────────── */
+function saveFile_(f) {
+  const folder = att_();
+  const name = String(f.name || ('file_' + Date.now()));
+  const mime = String(f.mime || 'application/octet-stream');
+  let data = String(f.data || '');
+  const comma = data.indexOf(',');
+  if (data.indexOf('base64,') > -1 && comma > -1) data = data.slice(comma + 1);
+
+  const bytes = Utilities.base64Decode(data);
+  const blob  = Utilities.newBlob(bytes, mime, name);
+  const file  = folder.createFile(blob);
+  try {
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) { /* 도메인 정책상 공유 불가 시 무시 */ }
+
+  const fid = file.getId();
+  return {
+    id: fid,
+    name: name,
+    url: 'https://drive.google.com/file/d/' + fid + '/view',
+    thumb: 'https://dr

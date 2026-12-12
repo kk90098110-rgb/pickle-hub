@@ -1,0 +1,103 @@
+att = DriveApp.getFolderById(attId); } catch (e) { att = null; } }
+  if (!att) {
+    const it2 = root.getFoldersByName(CFG.ATT);
+    att = it2.hasNext() ? it2.next() : root.createFolder(CFG.ATT);
+    props.setProperty('ATT_ID', att.getId());
+  }
+
+  // 3) DB 스프레드시트
+  let dbId = props.getProperty('DB_ID');
+  let ss = null;
+  if (dbId) { try { ss = SpreadsheetApp.openById(dbId); } catch (e) { ss = null; } }
+  if (!ss) {
+    const f = root.getFilesByName(CFG.DB);
+    if (f.hasNext()) {
+      ss = SpreadsheetApp.openById(f.next().getId());
+    } else {
+      ss = SpreadsheetApp.create(CFG.DB);
+      DriveApp.getFileById(ss.getId()).moveTo(root);
+    }
+    props.setProperty('DB_ID', ss.getId());
+  }
+
+  // 4) 시트 헤더
+  let sh = ss.getSheetByName('messages');
+  if (!sh) {
+    sh = ss.insertSheet('messages');
+  }
+  if (sh.getLastRow() === 0) {
+    sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.setColumnWidth(1, 60);
+    sh.setColumnWidth(2, 170);
+    sh.setColumnWidth(3, 110);
+    sh.setColumnWidth(4, 110);
+    sh.setColumnWidth(6, 420);
+  }
+  // 기본 Sheet1 정리
+  const s1 = ss.getSheetByName('Sheet1');
+  if (s1 && ss.getSheets().length > 1) ss.deleteSheet(s1);
+
+  log_(JSON.stringify({
+    ok: true,
+    root: root.getName(), rootId: root.getId(),
+    att: att.getName(), attId: att.getId(),
+    db: ss.getName(), dbId: ss.getId(),
+    dbUrl: ss.getUrl(),
+    folderUrl: root.getUrl()
+  }));
+  return 'setup done';
+}
+
+/* ─────────────────────────── 메시지 읽기 ─────────────────────────── */
+function read_(room, since, limit) {
+  const sh = sheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return { messages: [], lastId: 0 };
+
+  const values = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  const out = [];
+  let maxId = 0;
+
+  for (let i = values.length - 1; i >= 0; i--) {
+    const row = values[i];
+    const id = Number(row[0]) || 0;
+    if (id > maxId) maxId = id;
+    if (since && id <= since) break;
+    if (room && String(row[2]) !== room) continue;
+    out.push(toMsg_(row));
+    if (out.length >= limit) break;
+  }
+  out.reverse();
+
+  // since 없이 처음 불러올 때는 id 가 큰 쪽(최근)을 잘라 돌려준다
+  return { messages: out, lastId: maxId };
+}
+
+function toMsg_(row) {
+  const m = {
+    id: Number(row[0]) || 0,
+    ts: row[1] instanceof Date ? row[1].toISOString() : String(row[1]),
+    room: String(row[2]),
+    sender: String(row[3]),
+    role: String(row[4] || ''),
+    text: String(row[5] == null ? '' : row[5])
+  };
+  if (row[6]) {
+    m.file = {
+      name: String(row[6]),
+      url: String(row[7] || ''),
+      thumb: String(row[8] || ''),
+      mime: String(row[9] || ''),
+      size: Number(row[10] || 0)
+    };
+  }
+  return m;
+}
+
+/* ─────────────────────────── 메시지 보내기 ─────────────────────────── */
+function send_(body) {
+  const room   = String(body.room || '전체방').trim();
+  const sender = String(body.sender || '이름없음').trim().slice(0, 40);
+  const role   = String(body.role || '').trim().slice(0, 20);
+  const
