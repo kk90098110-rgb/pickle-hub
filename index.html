@@ -533,9 +533,17 @@ function start(name) {
 /* ════════════════════════════════════════════════════════
    방 렌더링
    ════════════════════════════════════════════════════════ */
-function renderRooms() {
+let roomSig = "";
+function renderRooms(force) {
   const q = ($("#q").value || "").trim().toLowerCase();
   const box = $("#rooms");
+  // 바뀐 게 없으면 다시 그리지 않는다 (4초 폴링마다 화면 깜빡임·클릭 방해 방지)
+  const sig = q + "|" + S.room + "|" + ROOMS.map(r => {
+    const l = lastOf(r.id);
+    return r.id + ":" + (S.unread[r.id] || 0) + ":" + (l ? l.id : 0);
+  }).join(",");
+  if (!force && sig === roomSig) return;
+  roomSig = sig;
   box.innerHTML = "";
   const groups = [
     { label: "공용 방", items: ROOMS.filter(r => PUBLIC_ROOMS.some(p => p.id === r.id)) },
