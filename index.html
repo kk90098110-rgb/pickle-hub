@@ -514,7 +514,7 @@ function start(name) {
   $("#gate").classList.add("hide");
   $("#app").classList.remove("hide");
   $("#meName").textContent = name;
-  $("#meRole").textContent = roleOf(name) + " · " + (name === "김대원" ? "사령관" : "접속 중");
+  $("#meRole").textContent = (name === "김대원" ? "사령관" : roleOf(name)) + " · 접속 중";
   const av = $("#meAv");
   av.textContent = initials(name);
   av.style.cssText = avStyle(name);
