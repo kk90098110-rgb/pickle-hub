@@ -216,7 +216,8 @@ function send_(body) {
     const ts = new Date();
 
     if (!files.length) {
-      const id = prevId + 1;
+      // 삭제 후에도 id가 재사용되지 않도록 (클라이언트 since 커서가 메시지를 놓치지 않게)
+      const id = Math.max(Date.now(), prevId + 1);
       sh.appendRow([id, ts, room, sender, role, text, '', '', '', '', '']);
       SpreadsheetApp.flush();
       return { ok: true, message: toMsg_([id, ts, room, sender, role, text, '', '', '', '', '']) };
@@ -227,7 +228,7 @@ function send_(body) {
     files.slice(0, 3).forEach(function (f) { saved.push(saveFile_(f)); });
 
     const rows = [];
-    const baseId = prevId;
+    const baseId = Math.max(Date.now(), prevId + 1) - 1;
     let n = 0;
     saved.forEach(function (f, idx) {
       n++;
