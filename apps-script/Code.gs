@@ -147,7 +147,10 @@ function read_(room, since, limit) {
   const last = sh.getLastRow();
   if (last < 2) return { messages: [], lastId: 0 };
 
-  const values = sh.getRange(2, 1, last - 1, HEADERS.length).getValues();
+  // 최근 600행만 읽어 응답 속도를 일정하게 유지한다
+  const nRows = Math.min(last - 1, 600);
+  const startRow = last - nRows + 1;
+  const values = sh.getRange(startRow, 1, nRows, HEADERS.length).getValues();
   const out = [];
   let maxId = 0;
 

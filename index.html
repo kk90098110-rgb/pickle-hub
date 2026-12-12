@@ -720,6 +720,7 @@ async function loadRoom(id) {
 
 async function poll() {
   if (S.polling || !S.me) return;
+  if (document.hidden) return;   // 백그라운드 탭에서는 쉬어서 Apps Script 할당량을 아낀다
   S.polling = true;
   try {
     const d = S.cursor
