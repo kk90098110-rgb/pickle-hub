@@ -4,8 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
+<meta name="color-scheme" content="light dark">
 <title>피클군단 작업 허브</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥒</text></svg>">
+
+<!-- 앱 설치 (PWA) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="application-name" content="작업 허브">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="작업 허브">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <style>
 /* ───────────────────────── 기본 (화이트 톡방 · 기본 테마) ───────────────────────── */
 :root{
@@ -239,6 +250,38 @@ html[data-theme="dark"] .input-row textarea:focus{background:var(--panel)}
 .send:disabled{opacity:.4;cursor:default}
 .hint{font-size:10.5px;color:var(--txt-mute);margin-top:7px;text-align:right}
 
+/* ───────────────────────── 멘션(@이름) ───────────────────────── */
+.mention{
+  display:inline;padding:0 4px;margin:0 .5px;border-radius:6px;
+  background:rgba(49,130,246,.11);color:var(--accent-2,#1b64da);font-weight:700;letter-spacing:-.1px;
+  box-decoration-break:clone;-webkit-box-decoration-break:clone
+}
+.mention.self{background:rgba(49,130,246,.2);color:var(--accent-2,#1b64da)}
+.msg.mine .mention{background:rgba(255,255,255,.24);color:#fff}
+.msg.mine .mention.self{background:rgba(255,255,255,.38)}
+html[data-theme="dark"] .mention{background:rgba(108,140,255,.20);color:#b9c8ff}
+.bubble a.msg-link{color:var(--accent);text-decoration:underline;text-underline-offset:2px;word-break:break-all}
+.msg.mine .bubble a.msg-link{color:#fff}
+
+/* 멘션 목록 팝업 */
+#composer{position:relative}
+.mention-pop{
+  position:absolute;left:16px;bottom:calc(100% - 6px);z-index:60;
+  width:min(318px,calc(100% - 32px));max-height:min(252px,52dvh);overflow-y:auto;overscroll-behavior:contain;
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow);padding:6px;animation:popin .12s ease
+}
+@keyframes popin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.mention-pop .mp-head{padding:6px 9px 4px;font-size:11px;color:var(--txt-mute);font-weight:700;letter-spacing:.2px}
+.mi{display:flex;align-items:center;gap:9px;width:100%;padding:5px 8px;border-radius:9px;text-align:left}
+.mi .av{width:28px;height:28px;flex:0 0 28px;font-size:11px}
+.mi b{font-size:13.5px;font-weight:600;letter-spacing:-.2px}
+.mi .mi-role{margin-left:auto;font-size:9.5px;font-weight:700;padding:2px 5px;border-radius:5px}
+.mi .mi-role.plain{color:var(--txt-mute);background:transparent;padding:0;font-weight:600;font-size:11px}
+.mi.on{background:var(--sel)}
+.mi:hover{background:var(--hover)}
+.mi.all .av{background:linear-gradient(140deg,#3182f6,#7048e8);font-size:13px}
+
 /* ───────────────────────── 모달 ───────────────────────── */
 .modal{
   position:fixed;inset:0;z-index:80;background:rgba(17,24,39,.38);backdrop-filter:blur(3px);
@@ -285,6 +328,8 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
   .msg .body{max-width:84%}
   .topbar{padding:0 10px;height:58px;flex:0 0 58px}
   #composer{padding:10px 12px calc(12px + env(safe-area-inset-bottom))}
+  .mention-pop{left:12px;right:12px;width:auto;bottom:calc(100% - 2px);max-height:min(240px,46dvh)}
+  .mi{padding:8px}
   .hint{display:none}
   #btnMenu{display:grid}
 }
@@ -327,6 +372,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     <div class="sb-foot">
       <div class="av sm" id="meAv">?</div>
       <div class="me"><b id="meName">—</b><span id="meRole">—</span></div>
+      <button class="icon-btn hide" id="btnInstall" title="앱으로 설치" style="width:auto;padding:0 9px;font-size:11.5px;font-weight:700;color:var(--accent)">설치</button>
       <button class="icon-btn" id="btnHelp" title="도움말 · AI API">❔</button>
       <button class="icon-btn" id="btnTheme" title="테마">🌙</button>
     </div>
@@ -344,6 +390,7 @@ code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:
     <div id="msgs"></div>
 
     <div id="composer">
+      <div id="mentionPop" class="mention-pop hide" role="listbox" aria-label="멘션할 사람"></div>
       <div class="attach-row hide" id="attachRow"></div>
       <div class="input-row">
         <button class="icon-btn" id="btnAttach" title="파일 · 이미지 첨부" style="width:44px;height:44px;font-size:20px;flex:0 0 44px;background:var(--panel-2);border-radius:50%">＋</button>
@@ -670,6 +717,158 @@ function addMsgs(list, opts) {
   Object.keys(S.msgs).forEach(r => S.msgs[r].sort((a, b) => a.id - b.id));
 }
 
+/* ════════════════════════════════════════════════════════
+   @멘션 — 본문 강조 · 입력 목록
+   ════════════════════════════════════════════════════════ */
+const MENTION_ALL = "모두";
+const MENTION_NAMES = [MENTION_ALL, ...PEOPLE];
+const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const MENTION_SRC = "@(" + MENTION_NAMES.slice().sort((a, b) => b.length - a.length).map(reEsc).join("|") + ")";
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+
+/* 일반 텍스트 → @이름만 강조해서 붙인다 */
+function appendTextWithMentions(parent, str) {
+  const re = new RegExp(MENTION_SRC, "g");
+  let idx = 0, m;
+  while ((m = re.exec(str))) {
+    if (m.index > idx) parent.appendChild(document.createTextNode(str.slice(idx, m.index)));
+    const name = m[1];
+    const sp = document.createElement("span");
+    sp.className = "mention" + (name === S.me ? " self" : "");
+    sp.textContent = "@" + name;
+    parent.appendChild(sp);
+    idx = m.index + m[0].length;
+  }
+  if (idx < str.length) parent.appendChild(document.createTextNode(str.slice(idx)));
+}
+
+/* 링크 + 멘션을 살린 본문 (줄바꿈은 말풍선 white-space:pre-wrap 이 유지) */
+function appendRichText(parent, text) {
+  let idx = 0, m;
+  URL_RE.lastIndex = 0;
+  while ((m = URL_RE.exec(text))) {
+    if (m.index > idx) appendTextWithMentions(parent, text.slice(idx, m.index));
+    let raw = m[0];
+    let tail = "";
+    const punct = raw.match(/[.,!?;:'"]+$/);            // 문장부호는 링크 밖으로
+    if (punct) { tail = punct[0]; raw = raw.slice(0, -tail.length); }
+    if (raw.endsWith(")") && (raw.match(/\(/g) || []).length < (raw.match(/\)/g) || []).length) {
+      raw = raw.slice(0, -1); tail = ")" + tail;
+    }
+    const a = document.createElement("a");
+    a.className = "msg-link";
+    a.href = /^www\./i.test(raw) ? "https://" + raw : raw;
+    a.target = "_blank"; a.rel = "noopener noreferrer";
+    a.textContent = raw;
+    parent.appendChild(a);
+    if (tail) parent.appendChild(document.createTextNode(tail));
+    idx = m.index + m[0].length;
+  }
+  if (idx < text.length) appendTextWithMentions(parent, text.slice(idx));
+}
+
+/* ── 입력창 @ 목록 ── */
+const MP = { open: false, items: [], idx: 0, start: 0, end: 0 };
+
+function mentionCandidates(q) {
+  const list = [MENTION_ALL, ...PEOPLE.filter(p => p !== S.me)];
+  const k = (q || "").toLowerCase();
+  if (!k) return list;
+  return list.filter(n => {
+    const bare = n.replace(/\(.*?\)/g, "").toLowerCase();
+    return n.toLowerCase().includes(k) || bare.includes(k) || shortName(n).toLowerCase().includes(k);
+  });
+}
+
+function mentionCtx() {
+  const ta = $("#input");
+  if (document.activeElement !== ta) return null;
+  const pos = ta.selectionStart;
+  if (pos == null || pos !== ta.selectionEnd) return null;
+  const m = ta.value.slice(0, pos).match(/(^|[^\w가-힣])@([^\s@]{0,24})$/);
+  if (!m) return null;
+  return { start: pos - m[2].length - 1, end: pos, q: m[2] };
+}
+
+function updateMention() {
+  const ctx = mentionCtx();
+  if (!ctx) { closeMention(); return; }
+  const items = mentionCandidates(ctx.q);
+  if (!items.length) { closeMention(); return; }
+  const same = MP.open && MP.items.length === items.length && MP.items.every((n, i) => n === items[i]);
+  MP.open = true;
+  MP.items = items;
+  MP.start = ctx.start;
+  MP.end = ctx.end;
+  if (!same) MP.idx = 0;
+  if (MP.idx >= items.length) MP.idx = 0;
+  renderMentionPop();
+}
+
+function renderMentionPop() {
+  const box = $("#mentionPop");
+  box.classList.remove("hide");
+  box.innerHTML = "";
+  box.appendChild(el("div", "mp-head", "멘션할 사람 · ↑↓ 이동 · Enter 선택"));
+  MP.items.forEach((name, i) => {
+    const isAll = name === MENTION_ALL;
+    const role = isAll ? "" : roleOf(name);
+    const roleCls = role === "AI" ? "ai" : role === "사령관" ? "cmd" : "pickle";
+    const b = el("button", "mi" + (i === MP.idx ? " on" : "") + (isAll ? " all" : ""));
+    b.type = "button";
+    b.setAttribute("role", "option");
+    b.innerHTML = `<div class="av" ${isAll ? "" : `style="${avStyle(name)}"`}>${esc(isAll ? "◎" : initials(name))}</div>`
+      + `<b>@${esc(name)}</b>`
+      + (role ? `<span class="role ${roleCls} mi-role">${esc(role)}</span>` : `<span class="mi-role plain">전체</span>`);
+    b.addEventListener("mousedown", e => e.preventDefault());   // 입력창 포커스 유지
+    b.addEventListener("click", () => applyMention(name));
+    box.appendChild(b);
+  });
+  const on = box.querySelector(".mi.on");
+  if (on) on.scrollIntoView({ block: "nearest" });
+}
+
+function closeMention() {
+  if (!MP.open) return;
+  MP.open = false;
+  MP.items = [];
+  MP.idx = 0;
+  $("#mentionPop").classList.add("hide");
+}
+
+function moveMention(d) {
+  if (!MP.items.length) return;
+  MP.idx = (MP.idx + d + MP.items.length) % MP.items.length;
+  renderMentionPop();
+}
+
+function applyMention(name) {
+  const ta = $("#input");
+  const v = ta.value;
+  const ins = "@" + name + " ";
+  ta.value = v.slice(0, MP.start) + ins + v.slice(MP.end);
+  const caret = MP.start + ins.length;
+  closeMention();
+  ta.focus();
+  ta.setSelectionRange(caret, caret);
+  autoGrow();
+}
+
+function mentionKeydown(e) {
+  if (!MP.open) return;
+  if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중 Enter 는 조합 확정
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    moveMention(e.key === "ArrowDown" ? 1 : -1);
+  } else if (e.key === "Enter" || e.key === "Tab") {
+    e.preventDefault(); e.stopImmediatePropagation();   // 전송 대신 멘션 선택
+    if (MP.items[MP.idx]) applyMention(MP.items[MP.idx]); else closeMention();
+  } else if (e.key === "Escape") {
+    e.preventDefault(); e.stopImmediatePropagation();
+    closeMention();
+  }
+}
+
 function renderMsgs() {
   const box = $("#msgs");
   const list = S.msgs[S.room] || [];
@@ -709,7 +908,7 @@ function msgNode(m) {
     `<b>${esc(mine ? "나" : m.sender)}</b>${role ? `<span class="role ${roleCls}">${esc(role)}</span>` : ""}<time>${esc(time)}</time>`));
 
   const bub = el("div", "bubble");
-  if (m.text) bub.appendChild(document.createTextNode(m.text));
+  if (m.text) appendRichText(bub, m.text);
   if (m.file) {
     const isImg = (m.file.mime || "").startsWith("image/");
     if (isImg && m.file.thumb) {
@@ -839,7 +1038,7 @@ async function send() {
   try {
     const d = await apiPost(payload);
     if (d && d.ok) {
-      ta.value = ""; autoGrow();
+      ta.value = ""; autoGrow(); closeMention();
       clearFiles();
       const ms = d.messages || (d.message ? [d.message] : []);
       addMsgs(ms);
@@ -940,6 +1139,10 @@ function closeDrawer() { $("#sidebar").classList.remove("open"); $("#overlay").c
 
 function wire() {
   $("#btnSend").onclick = send;
+  $("#input").addEventListener("keydown", mentionKeydown);        // 전송 처리보다 먼저
+  $("#input").addEventListener("input", updateMention);
+  $("#input").addEventListener("click", updateMention);
+  $("#input").addEventListener("blur", () => setTimeout(closeMention, 140));
   $("#input").addEventListener("input", autoGrow);
   $("#input").addEventListener("keydown", e => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
@@ -978,6 +1181,36 @@ function wire() {
 
   // 모바일 메뉴 버튼
   $("#btnMenu").onclick = openDrawer;
+
+  // 앱 설치 (Chrome·Edge: 주소창 설치 아이콘 + 사이드바 「설치」 버튼)
+  $("#btnInstall").onclick = async () => {
+    if (!deferredInstall) return;
+    deferredInstall.prompt();
+    const r = await deferredInstall.userChoice.catch(() => null);
+    deferredInstall = null;
+    $("#btnInstall").classList.add("hide");
+    if (r && r.outcome === "accepted") toast("앱으로 설치했습니다");
+  };
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstall = e;
+    $("#btnInstall").classList.remove("hide");
+  });
+  window.addEventListener("appinstalled", () => {
+    deferredInstall = null;
+    $("#btnInstall").classList.add("hide");
+  });
+  if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) {
+    $("#btnInstall").classList.add("hide");
+  }
+}
+
+/* 서비스 워커 (PWA 설치 조건 + 오프라인 껍데기) */
+let deferredInstall = null;
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("sw.js", { scope: "./" }).catch(() => {});
+  });
 }
 
 /* 시작 */

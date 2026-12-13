@@ -9,8 +9,16 @@
 
 | 구성 | 설명 |
 |---|---|
-| `index.html` | 채팅 UI 전체 (로그인 게이트 · 공용/1:1 방 · 4초 폴링 · 파일 첨부) |
+| `index.html` | 채팅 UI 전체 (로그인 게이트 · 공용/1:1 방 · 4초 폴링 · 파일 첨부 · @멘션 · PWA 설치) |
 | `apps-script/Code.gs` | Apps Script 백엔드 소스 (doGet / doPost / setup) |
+| `manifest.webmanifest` · `sw.js` · `icon-*.png` | 앱 설치(PWA) — PC에서는 작은 앱 창으로, 폰에서는 홈 화면 앱으로 설치 |
+| `tools/make_icons.py` | 앱 아이콘 생성 스크립트 (pillow) |
+
+## @멘션
+
+- 입력창에서 `@`를 치면 `@모두` + 허브 멤버 목록이 뜹니다. (↑↓ 이동 · Enter/Tab 선택 · Esc 닫기 · 마우스 클릭)
+- 본문의 `@이름`은 파란 알약 모양으로 강조되고, 내 이름을 부른 멘션은 조금 더 진하게 표시됩니다.
+- 링크(`http(s)://`, `www.`)는 자동으로 눌러서 열 수 있게 표시됩니다.
 
 ## API
 
