@@ -464,6 +464,14 @@ const PEOPLE = [
   "까미", "하늘이", "쪼꼬", "도토리", "솜사탕", "마카롱", "보라", "하양이", "땅콩",
   "미로", "홍박사", "겨울이", "방울이", "코코", "토리"
 ];
+/* 이름 변경(별칭)
+   - 1:1 방 키(room)는 PEOPLE 의 이름 그대로 Apps Script DB에 저장된다.
+   - `홍박사` 방에는 예전 대화 이력(room="홍박사")이 남아 있으므로 저장 키는 그대로 두고
+     화면 표기(방 목록·방 제목·멘션·보낸 사람)만 `보미`로 보여 준다. */
+const RENAMED = { "홍박사": "보미" };
+const RENAMED_BACK = { "보미": "홍박사" };
+function canonName(name) { return RENAMED_BACK[name] || name; }               // 표시명 → 저장 키
+function showName(name) { const k = canonName(name); return RENAMED[k] || k; } // 저장 키 → 표시명
 const PUBLIC_ROOMS = [
   { id: "전체방", short: "전체", color: "#0c8599", desc: "모두 함께 이야기하는 공용 방" },
   { id: "보고방", short: "보고", color: "#495057", desc: "업무 보고 · 결과 공유" }
@@ -498,7 +506,7 @@ const ROOMS = [
   }))
 ];
 
-function roleOf(name) { return ROLES[name] || "피클"; }
+function roleOf(name) { return ROLES[canonName(name)] || "피클"; }
 function roomMeta(id) { return ROOMS.find(r => r.id === id) || { id, icon: "💬", desc: "" }; }
 
 /* 방·이름별 원형 배지 색 (고정 팔레트) */
@@ -515,20 +523,21 @@ const SHORT = {
   "보들이": "보들", "새벽": "새벽", "모모": "모모", "하윤": "하윤",
   "바닐라": "바닐", "까미": "까미", "하늘이": "하늘", "쪼꼬": "쪼꼬",
   "도토리": "도토", "솜사탕": "솜사", "마카롱": "마카", "보라": "보라",
-  "하양이": "하양", "땅콩": "땅콩", "미로": "미로", "홍박사": "박사",
+  "하양이": "하양", "땅콩": "땅콩", "미로": "미로", "홍박사": "보미",
   "겨울이": "겨울", "방울이": "방울", "코코": "코코", "토리": "토리"
 };
 
 function colorOf(name) {
-  const pub = PUBLIC_ROOMS.find(r => r.id === name);
+  const key = canonName(name);
+  const pub = PUBLIC_ROOMS.find(r => r.id === key);
   if (pub) return pub.color;
-  const i = PEOPLE.indexOf(name);
+  const i = PEOPLE.indexOf(key);
   if (i >= 0) return SOLID[i % SOLID.length];
-  let h = 0; for (let k = 0; k < name.length; k++) h = (h * 31 + name.charCodeAt(k)) >>> 0;
+  let h = 0; for (let k = 0; k < key.length; k++) h = (h * 31 + key.charCodeAt(k)) >>> 0;
   return SOLID[h % SOLID.length];
 }
 function shortName(name) {
-  return SHORT[name] || initials(name);
+  return SHORT[canonName(name)] || initials(showName(name));
 }
 function avStyle(name) { return `background:${colorOf(name)}`; }
 function initials(name) {
@@ -560,7 +569,7 @@ async function apiPost(body) {
    로그인
    ════════════════════════════════════════════════════════ */
 function fillNameSelects() {
-  const opts = PEOPLE.map(p => `<option value="${esc(p)}">${esc(p)}${ROLES[p] ? " · " + ROLES[p] : ""}</option>`).join("");
+  const opts = PEOPLE.map(p => `<option value="${esc(p)}">${esc(showName(p))}${ROLES[p] ? " · " + ROLES[p] : ""}</option>`).join("");
   $("#gName").innerHTML = opts;
   $("#hName").innerHTML = opts;
 }
@@ -573,10 +582,10 @@ function boot() {
   document.documentElement.dataset.theme = theme;
   $("#btnTheme").textContent = theme === "dark" ? "🌙" : "☀️";
 
-  if (savedKey === TEAM_KEY && savedName && PEOPLE.includes(savedName)) {
-    start(savedName);
+  if (savedKey === TEAM_KEY && savedName && PEOPLE.includes(canonName(savedName))) {
+    start(canonName(savedName));
   } else {
-    if (savedName) $("#gName").value = savedName;
+    if (savedName) $("#gName").value = canonName(savedName);
     if (savedKey) $("#gKey").value = savedKey;
   }
   $("#gGo").addEventListener("click", tryLogin);
@@ -585,7 +594,7 @@ function boot() {
 
 function tryLogin() {
   const key = $("#gKey").value.trim();
-  const name = $("#gName").value;
+  const name = canonName($("#gName").value);
   if (key !== TEAM_KEY) {
     $("#gErr").textContent = "입장 코드가 맞지 않습니다.";
     return;
@@ -599,10 +608,10 @@ function start(name) {
   S.me = name;
   $("#gate").classList.add("hide");
   $("#app").classList.remove("hide");
-  $("#meName").textContent = name;
+  $("#meName").textContent = showName(name);
   $("#meRole").textContent = (name === "김대원" ? "사령관" : roleOf(name)) + " · 접속 중";
   const av = $("#meAv");
-  av.textContent = initials(name);
+  av.textContent = initials(showName(name));
   av.style.cssText = avStyle(name);
   $("#hName").value = name;
   $("#hWeb").textContent = location.href.split("?")[0];
@@ -636,7 +645,7 @@ function renderRooms(force) {
     { label: "1:1 방", items: ROOMS.filter(r => !PUBLIC_ROOMS.some(p => p.id === r.id)) }
   ];
   groups.forEach(g => {
-    const items = g.items.filter(r => !q || r.id.toLowerCase().includes(q));
+    const items = g.items.filter(r => !q || showName(r.id).toLowerCase().includes(q) || r.id.toLowerCase().includes(q));
     if (!items.length) return;
     box.appendChild(el("div", "sb-label", `<span>${esc(g.label)}</span><span>${g.label === "1:1 방" ? PEOPLE.length - 1 + "명" : items.length + "개"}</span>`));
     items.forEach(r => {
@@ -644,12 +653,12 @@ function renderRooms(force) {
       const last = lastOf(r.id);
       const base = last ? (last.text || (last.file ? "📎 파일" : "")) : "";
       const prev = last
-        ? (last.sender === S.me ? "나: " : (PUBLIC_ROOMS.some(p => p.id === r.id) ? last.sender + ": " : "")) + base
+        ? (canonName(last.sender) === canonName(S.me) ? "나: " : (PUBLIC_ROOMS.some(p => p.id === r.id) ? showName(last.sender) + ": " : "")) + base
         : r.desc;
       const un = S.unread[r.id] || 0;
       b.innerHTML = `
         <div class="av" style="${avStyle(r.id)}">${esc(r.short || shortName(r.id))}</div>
-        <div class="room-name"><b>${esc(r.id)}</b><span>${esc(prev || "대화를 시작해 보세요")}</span></div>
+        <div class="room-name"><b>${esc(showName(r.id))}</b><span>${esc(prev || "대화를 시작해 보세요")}</span></div>
         ${un ? `<div class="badge">${un > 99 ? "99+" : un}</div>` : ""}
       `;
       b.onclick = () => { openRoom(r.id); if (window.innerWidth <= 860) closeDrawer(); };
@@ -690,14 +699,15 @@ function openRoom(id, fetchHistory = true) {
   S.unread[id] = 0;
   markSeen(id);
   const m = roomMeta(id);
-  $("#roomTitle").textContent = id;
+  const dn = showName(id);
+  $("#roomTitle").textContent = dn;
   $("#roomSub").textContent = m.desc || "";
   const ra = $("#roomAv");
   ra.textContent = m.short || shortName(id);
   ra.style.cssText = avStyle(id);
   $("#input").placeholder = id === "전체방" || id === "보고방"
     ? `${id}에 메시지 보내기`
-    : `${id}에게 메시지 보내기`;
+    : `${dn}에게 메시지 보내기`;
   renderRooms();
   renderMsgs();
   if (fetchHistory && !S.loaded[id]) loadRoom(id);
@@ -708,7 +718,9 @@ function openRoom(id, fetchHistory = true) {
    ════════════════════════════════════════════════════════ */
 function addMsgs(list, opts) {
   const history = !!(opts && opts.history);
-  list.forEach(m => {
+  list.forEach(src => {
+    // 새 이름(보미)으로 들어온 방 메시지도 옛 방 키(홍박사)로 합쳐 보여 준다
+    const m = src.room === canonName(src.room) ? src : Object.assign({}, src, { room: canonName(src.room) });
     const r = m.room;
     if (!S.msgs[r]) S.msgs[r] = [];
     if (!S.seen[r]) S.seen[r] = new Set();
@@ -725,7 +737,8 @@ function addMsgs(list, opts) {
    @멘션 — 본문 강조 · 입력 목록
    ════════════════════════════════════════════════════════ */
 const MENTION_ALL = "모두";
-const MENTION_NAMES = [MENTION_ALL, ...PEOPLE];
+/* 표시명(보미)과 옛 이름(홍박사) 모두 멘션으로 강조되게 둘 다 넣는다 */
+const MENTION_NAMES = [...new Set([MENTION_ALL, ...PEOPLE.map(showName), ...PEOPLE])];
 const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const MENTION_SRC = "@(" + MENTION_NAMES.slice().sort((a, b) => b.length - a.length).map(reEsc).join("|") + ")";
 const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
@@ -738,7 +751,7 @@ function appendTextWithMentions(parent, str) {
     if (m.index > idx) parent.appendChild(document.createTextNode(str.slice(idx, m.index)));
     const name = m[1];
     const sp = document.createElement("span");
-    sp.className = "mention" + (name === S.me ? " self" : "");
+    sp.className = "mention" + (canonName(name) === canonName(S.me) ? " self" : "");
     sp.textContent = "@" + name;
     parent.appendChild(sp);
     idx = m.index + m[0].length;
@@ -775,12 +788,13 @@ function appendRichText(parent, text) {
 const MP = { open: false, items: [], idx: 0, start: 0, end: 0 };
 
 function mentionCandidates(q) {
-  const list = [MENTION_ALL, ...PEOPLE.filter(p => p !== S.me)];
+  const list = [MENTION_ALL, ...PEOPLE.filter(p => p !== canonName(S.me)).map(showName)];
   const k = (q || "").toLowerCase();
   if (!k) return list;
   return list.filter(n => {
     const bare = n.replace(/\(.*?\)/g, "").toLowerCase();
-    return n.toLowerCase().includes(k) || bare.includes(k) || shortName(n).toLowerCase().includes(k);
+    return n.toLowerCase().includes(k) || bare.includes(k) || shortName(n).toLowerCase().includes(k)
+      || canonName(n).toLowerCase().includes(k);
   });
 }
 
@@ -882,7 +896,7 @@ function renderMsgs() {
   if (!list.length) {
     box.appendChild(el("div", "empty",
       `<div class="big">💬</div><b>아직 대화가 없습니다</b>
-       <div style="font-size:12.5px">${esc(S.room)}의 첫 메시지를 남겨보세요.</div>`));
+       <div style="font-size:12.5px">${esc(showName(S.room))}의 첫 메시지를 남겨보세요.</div>`));
     return;
   }
 
@@ -900,16 +914,16 @@ function renderMsgs() {
 }
 
 function msgNode(m) {
-  const mine = m.sender === S.me;
+  const mine = canonName(m.sender) === canonName(S.me);
   const wrap = el("div", "msg" + (mine ? " mine" : ""));
-  const ava = el("div", "av", esc(initials(m.sender)));
+  const ava = el("div", "av", esc(initials(showName(m.sender))));
   ava.style.cssText = avStyle(m.sender);
   const body = el("div", "body");
   const time = fmtTime(m.ts);
   const role = m.role || roleOf(m.sender);
   const roleCls = role === "AI" ? "ai" : role === "사령관" ? "cmd" : "pickle";
   body.appendChild(el("div", "head",
-    `<b>${esc(mine ? "나" : m.sender)}</b>${role ? `<span class="role ${roleCls}">${esc(role)}</span>` : ""}<time>${esc(time)}</time>`));
+    `<b>${esc(mine ? "나" : showName(m.sender))}</b>${role ? `<span class="role ${roleCls}">${esc(role)}</span>` : ""}<time>${esc(time)}</time>`));
 
   const bub = el("div", "bubble");
   if (m.text) appendRichText(bub, m.text);
@@ -996,7 +1010,7 @@ async function poll() {
       : await apiGet({ limit: 300 });
     if (d && d.ok) {
       const incoming = d.messages || [];
-      const before = incoming.filter(m => m.room === S.room).length;
+      const before = incoming.filter(m => canonName(m.room) === S.room).length;
       addMsgs(incoming);
       if (d.lastId > S.cursor) S.cursor = d.lastId;
       setConn(true);
@@ -1031,7 +1045,7 @@ async function send() {
   const payload = {
     action: "send",
     room: S.room,
-    sender: S.me,
+    sender: showName(S.me),   // 저장 키가 옛 이름이어도 보낸 사람은 새 이름(보미)으로 남긴다
     role: roleOf(S.me),
     text
   };
@@ -1101,7 +1115,7 @@ function clearFiles() { S.files = []; renderFiles(); }
    도움말
    ════════════════════════════════════════════════════════ */
 function buildHelp() {
-  const rooms = ROOMS.map(r => r.id).join(", ");
+  const rooms = ROOMS.map(r => r.id === showName(r.id) ? r.id : `${showName(r.id)} (room=${r.id})`).join(", ");
   $("#hRooms").textContent = rooms;
   $("#hGet").textContent =
 `GET ${API_URL}?action=messages&key=${TEAM_KEY}&room=전체방&since=0
@@ -1168,14 +1182,14 @@ function wire() {
   };
 
   $("#hName").onchange = e => {
-    const n = e.target.value;
+    const n = canonName(e.target.value);
     S.me = n;
     localStorage.setItem("ph_name", n);
-    $("#meName").textContent = n;
+    $("#meName").textContent = showName(n);
     $("#meRole").textContent = roleOf(n) + " · 접속 중";
-    const av = $("#meAv"); av.textContent = initials(n); av.style.cssText = avStyle(n);
+    const av = $("#meAv"); av.textContent = initials(showName(n)); av.style.cssText = avStyle(n);
     renderMsgs(); renderRooms(true);
-    toast(n + "(으)로 변경했습니다");
+    toast(showName(n) + "(으)로 변경했습니다");
   };
 
   $("#hLogout").onclick = () => {
